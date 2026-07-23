@@ -1,0 +1,31 @@
+{
+  "name": "busy-caoch-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A Node.js project written in TypeScript",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "npm run type-check && node esbuild.config.mjs",
+    "start": "node --enable-source-maps dist/server.js",
+    "type-check": "tsc --noEmit",
+    "clear": "rm -rf dist"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "esbuild": "^0.28.1",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@fastify/type-provider-typebox": "^6.1.0",
+    "@sinclair/typebox": "^0.34.52",
+    "dotenv": "^17.4.2",
+    "fastify": "^5.10.0",
+    "fastify-plugin": "^6.0.0",
+    "mysql2": "^3.23.1"
+  }
+}
