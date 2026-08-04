@@ -39,7 +39,8 @@ export function buildApp(): FastifyInstance {
       // redact 指定需要从结构化日志中遮盖的字段，防止令牌和 Cookie 泄漏。
       redact: ["req.headers.authorization", "req.headers.cookie"],
     },
-    // 生产环境通常位于反向代理之后；开启后 Fastify 会信任 X-Forwarded-* 请求头。
+    // 本服务仅允许内部网络通过受信反向代理访问；生产环境据此信任 X-Forwarded-* 请求头。
+    // 部署时不得把应用监听端口直接暴露到公网，具体安全边界见 README.md。
     trustProxy: config.environment === "production",
     // withTypeProvider 仅增强编译期类型推导，不改变 Fastify 的运行时行为。
   }).withTypeProvider<TypeBoxTypeProvider>();

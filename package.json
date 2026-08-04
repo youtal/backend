@@ -8,6 +8,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "npm run type-check && node esbuild.config.mjs",
     "start": "node --enable-source-maps dist/server.js",
+    "test": "node --import tsx --import ./tests/setup-env.ts --test tests/**/*.test.ts",
     "type-check": "tsc --noEmit",
     "clear": "rm -rf dist"
   },

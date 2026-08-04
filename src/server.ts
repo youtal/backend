@@ -102,7 +102,16 @@ try {
 } catch (error) {
   // fatal 表示服务无法启动的致命日志；err 字段保存原始异常。
   app.log.fatal({ err: error }, "Failed to start server");
-  // 即使启动只完成了一部分，也执行 close 释放已经创建的插件资源。
-  await app.close();
+  try {
+    // 即使启动只完成了一部分，也执行 close 释放已经创建的插件资源。
+    await app.close();
+  } catch (closeError) {
+    // 单独记录清理异常，避免它覆盖上方已经记录的原始启动失败原因。
+    app.log.error(
+      { err: closeError },
+      "Failed to clean up after server startup failure",
+    );
+  }
+  // 无论清理是否成功，都以失败状态退出，便于进程管理器执行既定重启策略。
   process.exit(1);
 }

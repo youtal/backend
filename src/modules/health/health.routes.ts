@@ -16,10 +16,14 @@ const LiveResponse = Type.Object({
   status: Type.Literal("ok"),
 });
 
-// ReadyResponse 同时描述依赖正常和依赖异常两种就绪状态。
+// ReadyResponse 只描述 HTTP 200 的依赖正常状态。
 const ReadyResponse = Type.Object({
-  // Type.Union 表示 status 必须是两个字面量之一。
-  status: Type.Union([Type.Literal("ready"), Type.Literal("not_ready")]),
+  status: Type.Literal("ready"),
+});
+
+// NotReadyResponse 只描述 HTTP 503 的依赖异常状态，避免响应码和状态语义交叉。
+const NotReadyResponse = Type.Object({
+  status: Type.Literal("not_ready"),
 });
 
 /**
@@ -60,7 +64,7 @@ export const healthRoutes: FastifyPluginAsyncTypebox = async (fastify) => {
       schema: {
         tags: ["health"],
         // 200 表示依赖正常，503 表示服务暂时不能处理业务请求。
-        response: { 200: ReadyResponse, 503: ReadyResponse },
+        response: { 200: ReadyResponse, 503: NotReadyResponse },
       },
     },
     /**
