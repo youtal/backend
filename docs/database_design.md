@@ -204,6 +204,8 @@ production_project ── plan_generation_run
 | `calendar_name` | VARCHAR(100) | NOT NULL | 日历名称 |
 | `timezone` | VARCHAR(50) | NOT NULL | 业务时区，如 `Asia/Shanghai` |
 | `is_active` | BOOLEAN | NOT NULL, DEFAULT TRUE | 是否可供新项目使用 |
+| `created_at` | DATETIME(3) | NOT NULL | 创建时间 |
+| `updated_at` | DATETIME(3) | NOT NULL | 更新时间 |
 
 ## 6.2 生产日历明细表 `production_calendar_day`
 
@@ -267,8 +269,10 @@ production_project ── plan_generation_run
 | `dependency_uid` | BIGINT UNSIGNED | PK, FK, NOT NULL | 被覆盖的车型约束依赖边 |
 | `target_gap_quantity` | INT | NOT NULL | 项目采用的新目标差 |
 | `reason` | VARCHAR(500) | NULL | 微调原因 |
+| `created_at` | DATETIME(3) | NOT NULL | 创建时间 |
+| `updated_at` | DATETIME(3) | NOT NULL | 更新时间 |
 
-复合外键保证依赖边属于 `project_model.constraint_version_uid`。生成时有覆盖值则采用覆盖值，否则采用车型默认值。
+覆盖值可能随项目推进被多次调整，`created_at`/`updated_at` 用于追溯调整历史，呼应项目目标文档中"自动计划必须可解释，至少能追溯项目覆盖值"的要求。复合外键保证依赖边属于 `project_model.constraint_version_uid`。生成时有覆盖值则采用覆盖值，否则采用车型默认值。
 
 ## 7.4 锚点稳定节奏表 `project_anchor_rhythm_segment`
 
@@ -281,6 +285,8 @@ production_project ── plan_generation_run
 | `effective_start_date` | DATE | NOT NULL | 节奏开始日期 |
 | `effective_end_date` | DATE | NULL | 节奏结束日期，末段可为空 |
 | `daily_quantity` | INT UNSIGNED | NOT NULL | 标准工作日锚点计划量，必须大于0 |
+| `created_at` | DATETIME(3) | NOT NULL | 创建时间 |
+| `updated_at` | DATETIME(3) | NOT NULL | 更新时间 |
 
 唯一约束：
 
@@ -363,6 +369,8 @@ daily_quantity × production_calendar_day.capacity_factor
 ```
 
 父版本通过复合外键保证属于同一项目。一个项目同时最多有一个 `PUBLISHED` 版本。只有草稿可以修改；发布和替换必须在事务内完成。
+
+手工复制产生的版本 `generation_run_uid` 为空，不直接拥有 `plan_generation_run.input_snapshot`。此时可解释性由 `parent_version_uid` 链路保证：沿链向上回溯即可找到最近一个具备 `generation_run_uid` 的祖先版本，从其快照还原最初的自动生成输入；复制过程本身只搬运既有 `plan_daily_detail`，不重新推导计划，因此不需要独立快照。
 
 ## 9.2 计划版本车型表 `plan_version_model`
 
@@ -563,6 +571,9 @@ CREATE TABLE production_calendar (
     calendar_name VARCHAR(100) NOT NULL,
     timezone VARCHAR(50) NOT NULL DEFAULT 'Asia/Shanghai',
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+        ON UPDATE CURRENT_TIMESTAMP(3),
     UNIQUE KEY uk_calendar_code (calendar_code)
 );
 
@@ -590,7 +601,6 @@ CREATE TABLE production_project (
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
         ON UPDATE CURRENT_TIMESTAMP(3),
     UNIQUE KEY uk_project_code (project_code),
-    UNIQUE KEY uk_project_uid (uid),
     CONSTRAINT chk_project_status CHECK (status IN ('ACTIVE', 'CLOSED'))
 );
 
@@ -606,7 +616,6 @@ CREATE TABLE project_model (
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
         ON UPDATE CURRENT_TIMESTAMP(3),
     UNIQUE KEY uk_project_model (project_uid, model_uid),
-    UNIQUE KEY uk_project_model_uid_project (uid, project_uid),
     UNIQUE KEY uk_project_model_uid_model (uid, model_uid),
     UNIQUE KEY uk_project_model_uid_constraint
         (uid, constraint_version_uid),
@@ -630,6 +639,9 @@ CREATE TABLE project_process_gap_override (
     dependency_uid BIGINT UNSIGNED NOT NULL,
     target_gap_quantity INT NOT NULL,
     reason VARCHAR(500) NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+        ON UPDATE CURRENT_TIMESTAMP(3),
     PRIMARY KEY (project_model_uid, dependency_uid),
     CONSTRAINT fk_gap_override_project_model FOREIGN KEY
         (project_model_uid, constraint_version_uid)
@@ -645,6 +657,9 @@ CREATE TABLE project_anchor_rhythm_segment (
     effective_start_date DATE NOT NULL,
     effective_end_date DATE NULL,
     daily_quantity INT UNSIGNED NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+        ON UPDATE CURRENT_TIMESTAMP(3),
     UNIQUE KEY uk_anchor_rhythm_start
         (project_model_uid, effective_start_date),
     CONSTRAINT chk_anchor_rhythm_quantity CHECK (daily_quantity > 0),
@@ -739,7 +754,6 @@ CREATE TABLE plan_version_model (
     derived_completion_date DATE NOT NULL,
     UNIQUE KEY uk_plan_version_model
         (plan_version_uid, project_model_uid),
-    UNIQUE KEY uk_plan_version_model_uid (uid),
     UNIQUE KEY uk_plan_version_model_uid_model (uid, model_uid),
     CONSTRAINT chk_version_model_order CHECK (order_quantity > 0),
     CONSTRAINT fk_version_model_version FOREIGN KEY
@@ -764,8 +778,6 @@ CREATE TABLE plan_daily_detail (
     phase VARCHAR(20) NOT NULL,
     is_user_fixed BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (plan_version_model_uid, plan_date, model_process_uid),
-    KEY idx_plan_daily_date (plan_date),
-    KEY idx_plan_daily_process_date (model_process_uid, plan_date),
     CONSTRAINT chk_plan_daily_phase
         CHECK (phase IN ('RAMP', 'FITTING', 'STABLE')),
     CONSTRAINT fk_plan_daily_version_model FOREIGN KEY
@@ -782,6 +794,8 @@ CREATE TABLE plan_daily_detail (
 # 12. 索引与典型查询
 
 唯一键和外键已覆盖大多数项目内查询。额外索引应以真实查询和 `EXPLAIN` 为依据，避免重复创建已有联合索引的最左前缀。
+
+`plan_daily_detail` 主键 `(plan_version_model_uid, plan_date, model_process_uid)` 已覆盖"按某个版本车型查日计划"这一核心查询（见下），因此本基线不预先建立跨版本的 `plan_date`、`model_process_uid` 索引。若后续出现真实的跨版本日期报表或按工序全局统计需求，应在 `EXPLAIN` 证实主键无法满足后再针对该查询单独建索引，避免为未发生的查询预先付出维护成本。
 
 查询某版本车型的日计划及工序名称：
 
@@ -817,6 +831,8 @@ ORDER BY pdd.plan_date, pdd.model_process_uid;
 - 删除尚未发布的草稿及其明细。
 
 发布计划时应锁定项目记录，避免两个请求同时成为正式版本。已发布和已作废版本不得物理删除或修改业务明细；主数据原则上只停用，不物理删除。
+
+`model_constraint_version` 和 `plan_version` 都通过 `published_slot` 生成列加唯一键实现"同一车型/项目最多一个当前发布版本"。MySQL 的唯一约束是逐语句立即检查，不支持像 PostgreSQL 那样的 `DEFERRABLE` 延迟校验，因此同一事务内替换正式版本时，必须先把旧版本的 `status` 改为 `OBSOLETE`（使其 `published_slot` 回落为 `NULL`、释放唯一槽位），再把新版本的 `status` 改为 `PUBLISHED`。顺序颠倒会导致新版本更新时立即触发唯一键冲突，即便二者本应在事务提交后互不冲突。
 
 ---
 
